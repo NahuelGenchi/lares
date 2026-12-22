@@ -11,7 +11,8 @@
  *                                 which only the Checks workflow sets
  *   lares-guard-test --measure N  the guard's memory and processor time
  *                                 over N idle seconds
- *   lares-guard-test --only NAME  one group: display, sign-out, stale, safe
+ *   lares-guard-test --only NAME  one group: display, sign-out, stale, waiting,
+ *                                 safe
  *
  * The stand-in taskbar is one or two windows of this program, placed off
  * screen, and its auto-hide is a property of one more window. The guard is
@@ -36,6 +37,7 @@
 #define SHELL_HANG (WM_APP + 3)
 #define SHELL_LEAVE (WM_APP + 4)
 #define BARS_RESET (WM_APP + 10)
+#define BARS_BUSY (WM_APP + 11)
 #define AUTOHIDE_PROP L"LaresTestAutoHide"
 #define CLICK_BUTTON (WM_USER + 102) /* TDM_CLICK_BUTTON */
 #define LIMIT_MS 2000
@@ -46,7 +48,7 @@ static HWND g_setting;
 static wchar_t g_guard[MAX_PATH], g_shell[MAX_PATH];
 static int g_real, g_failures, g_checks;
 static DWORD g_bar_thread;
-static HANDLE g_bar_done;
+static HANDLE g_bar_done, g_bar_carry_on;
 static const char *g_case = "";
 
 #include "crash.h"
@@ -98,6 +100,11 @@ static DWORD WINAPI bar_thread(void *unused)
     PeekMessageW(&m, NULL, 0, 0, PM_NOREMOVE);
     SetEvent(g_bar_done);
     while (GetMessageW(&m, NULL, 0, 0) > 0) {
+        if (!m.hwnd && m.message == BARS_BUSY) {
+            SetEvent(g_bar_done);
+            WaitForSingleObject(g_bar_carry_on, 10000);
+            continue;
+        }
         if (m.hwnd || m.message != BARS_RESET) {
             DispatchMessageW(&m);
             continue;
@@ -124,6 +131,38 @@ static void bars_reset(int count, int autohide)
     PostThreadMessageW(g_bar_thread, BARS_RESET, (WPARAM)count, 0);
     WaitForSingleObject(g_bar_done, 5000);
     set_bars_autohide(autohide);
+}
+
+/* Explorer busy with something else: the taskbar's thread takes nothing from
+ * its queue until bars_carry_on(). The stand-in's waits; the real one, on the
+ * Checks workflow's throwaway machine, is suspended. */
+static HANDLE g_real_thread;
+
+static void bars_busy(void)
+{
+    if (g_real) {
+        DWORD tid = GetWindowThreadProcessId(FindWindowW(L"Shell_TrayWnd", NULL), NULL);
+        g_real_thread = OpenThread(THREAD_SUSPEND_RESUME, FALSE, tid);
+        check(g_real_thread && SuspendThread(g_real_thread) != (DWORD)-1, "the taskbar's thread is held");
+        return;
+    }
+    ResetEvent(g_bar_done);
+    ResetEvent(g_bar_carry_on);
+    PostThreadMessageW(g_bar_thread, BARS_BUSY, 0, 0);
+    WaitForSingleObject(g_bar_done, 5000);
+}
+
+static void bars_carry_on(void)
+{
+    if (!g_real) {
+        SetEvent(g_bar_carry_on);
+        return;
+    }
+    if (g_real_thread) {
+        ResumeThread(g_real_thread);
+        CloseHandle(g_real_thread);
+    }
+    g_real_thread = NULL;
 }
 
 static int bars_total(void)
@@ -804,6 +843,14 @@ static int stand_in_write(const wchar_t *target, const lares_journal_value *valu
     return 1;
 }
 
+static void state_says_hidden(void)
+{
+    FILE *f = _wfopen(g_state_file, L"wb");
+    if (!f) return;
+    fputs("lares-guard-state 1\nrunning 1\nhidden 1\nguard 4\ntwin 0\nshell 0\nend\n", f);
+    fclose(f);
+}
+
 static void leave_behind(int hidden, int autohide_switched)
 {
     static const lares_journal_backend stand_in = { "taskbar", stand_in_read, stand_in_write, NULL };
@@ -811,11 +858,7 @@ static void leave_behind(int hidden, int autohide_switched)
     lares_journal_value off, on;
     HWND bar = FindWindowExW(NULL, NULL, g_class, NULL);
     if (hidden) {
-        FILE *f = _wfopen(g_state_file, L"wb");
-        if (f) {
-            fputs("lares-guard-state 1\nrunning 1\nhidden 1\nguard 4\ntwin 0\nshell 0\nend\n", f);
-            fclose(f);
-        }
+        state_says_hidden();
         ShowWindow(bar, SW_HIDE);
     }
     lares_journal_open(&journal, g_journal_file);
@@ -853,6 +896,40 @@ static void case_stale_state(void)
     leave_behind(1, 1);
     start_guard(L"\"no-such-program.exe\"");
     check_within(taskbar_back, LIMIT_MS, "it gives the taskbar back first");
+}
+
+/* Issue #175: hiding is only asked of Explorer, which does it when it gets
+ * there. A taskbar that Explorer had just shown again, and that the shell
+ * asked it to hide again, still looks visible while the guard gives it back;
+ * the hiding that waits in Explorer's queue must not have the last word. */
+static DWORD WINAPI carry_on_later(void *unused)
+{
+    (void)unused;
+    Sleep(500);
+    bars_carry_on();
+    return 0;
+}
+
+static void case_hide_still_waiting(void)
+{
+    begin(g_real ? "real taskbar: given back while a hiding still waits for a busy Explorer"
+                 : "given back while a hiding still waits for a busy Explorer", 1, 0);
+    state_says_hidden();
+    HWND bar = FindWindowExW(NULL, NULL, g_real ? L"Shell_TrayWnd" : g_class, NULL);
+    bars_busy();
+    ShowWindowAsync(bar, SW_HIDE);
+    check(bars_visible() == bars_total(), "the taskbar still looks visible: the hiding waits");
+    HANDLE later = CreateThread(NULL, 0, carry_on_later, NULL, 0, NULL);
+    if (!later) bars_carry_on();
+    check(run_guard_command(L"restore") == 0, "lares-guard restore runs");
+    if (later) {
+        WaitForSingleObject(later, 5000);
+        CloseHandle(later);
+    }
+    Sleep(500); /* the taskbar's thread gets to what waited for it */
+    check_within(taskbar_back, LIMIT_MS, "taskbar back, and it stays");
+    check(read_state().hidden == 0, "state says nothing hidden");
+    ShowWindowAsync(bar, SW_SHOWNA); /* whatever came out, the next case starts with a taskbar */
 }
 
 /* Safe mode: nothing of the shell starts and the taskbar is never touched. */
@@ -912,6 +989,7 @@ static void case_real(void)
     tell_shell(SHELL_QUIT);
     check_within(taskbar_back, LIMIT_MS, "taskbar back after a clean quit");
     check_within(nothing_runs, 3000, "guard and twin left");
+    case_hide_still_waiting();
 }
 
 /* ---- measuring ------------------------------------------------------ */
@@ -952,7 +1030,7 @@ int wmain(int argc, wchar_t **argv)
 {
     wchar_t temp[MAX_PATH], *slash;
     int seconds = 0;
-    const wchar_t *only = NULL; /* --only sign-out | stale | safe: one group of cases, while working on it */
+    const wchar_t *only = NULL; /* --only sign-out | stale | waiting | safe: one group of cases, while working on it */
     for (int i = 1; i < argc; ++i) {
         if (!wcscmp(argv[i], L"--real")) g_real = 1;
         else if (!wcscmp(argv[i], L"--only") && i + 1 < argc) only = argv[++i];
@@ -1000,6 +1078,7 @@ int wmain(int argc, wchar_t **argv)
         swprintf(g_setting_class, ARRAYSIZE(g_setting_class), L"%lsAutoHide", g_class);
         SetEnvironmentVariableW(L"LARES_GUARD_TASKBAR_CLASS", g_class);
         g_bar_done = CreateEventW(NULL, TRUE, FALSE, NULL);
+        g_bar_carry_on = CreateEventW(NULL, TRUE, TRUE, NULL);
         CloseHandle(CreateThread(NULL, 0, bar_thread, NULL, 0, &g_bar_thread));
         WaitForSingleObject(g_bar_done, 5000);
 
@@ -1012,6 +1091,8 @@ int wmain(int argc, wchar_t **argv)
             case_display_change();
         } else if (only && !wcscmp(only, L"stale")) {
             case_stale_state();
+        } else if (only && !wcscmp(only, L"waiting")) {
+            case_hide_still_waiting();
         } else if (only && !wcscmp(only, L"safe")) {
             case_safe_mode();
         } else {
@@ -1031,6 +1112,7 @@ int wmain(int argc, wchar_t **argv)
             case_display_change();
             case_sign_out();
             case_stale_state();
+            case_hide_still_waiting();
             case_safe_mode();
         }
     }
