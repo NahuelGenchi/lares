@@ -79,7 +79,7 @@ Overview draws live load graphs, so 0.78 s in 60 s is the window at work: about 
 | Change | Reading | Status |
 | :--- | :--- | :--- |
 | Lares installed, every part off | Every system-wide reading, against the same PC without Lares | planned: needs a freshly restarted PC left idle, which this first run was not |
-| The desktop shell (top bar, dock, launcher) in place of the Windows taskbar | Memory, processor and graphics card use at rest | planned: the shell is not in this repository yet |
+| The desktop shell (top bar, dock, launcher) in place of the Windows taskbar | Memory, processor and graphics card use at rest | planned: the shell is in this repository (`win/shell/`), but no PC has been measured before and after turning it on. What the shell itself uses is in [SHELL.md](SHELL.md#budget) |
 | Each "lighter Windows" switch | The reading that switch is meant to move, on the user's own PC | planned |
 | Lares on Windows 11 on ARM | Every reading | planned |
 

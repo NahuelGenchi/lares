@@ -2,14 +2,14 @@
 
 [Back to README](../README.md) · Issue [#139](https://github.com/NahuelGenchi/lares/issues/139)
 
-Lares for Windows is getting its own desktop shell: a top bar, a dock, a launcher, popups, Files and viewers. It comes in as an opt-in module in small steps (stage 2 of the Windows plan). Every part has a switch in Lares' Settings that is off by default, and a Windows account with Lares installed looks exactly like stock Windows until one is turned on. [docs/SAFETY.md](SAFETY.md) covers what happens when the shell stops.
+Lares for Windows has its own desktop shell: a top bar, a dock, a launcher, popups, Files and viewers. It came in as an opt-in module in small steps (stage 2 of the Windows plan). Every part has a switch in Lares' Settings that is off by default, and a Windows account with Lares installed looks exactly like stock Windows until one is turned on. [docs/SAFETY.md](SAFETY.md) covers what happens when the shell stops.
 
 Each claim is marked **confirmed** (a recorded check establishes it), **reported** (documented by Microsoft, not checked here), **planned** or **blocked**.
 
 | Part | Issue | Status |
 | :--- | :--- | :--- |
 | One drawing engine, measured | [#140](https://github.com/NahuelGenchi/lares/issues/140) | confirmed: GDI+ with Lares' own glyph blending |
-| The drawing layer and settings | [#141](https://github.com/NahuelGenchi/lares/issues/141) | confirmed by tests: the layer draws into memory, the settings round-trip; nothing on screen yet |
+| The drawing layer and settings | [#141](https://github.com/NahuelGenchi/lares/issues/141) | confirmed by tests: the layer draws into memory, the settings round-trip. Every part below draws with it |
 | `lares-shell.exe`: top bar and dock, under `lares-guard.exe` | [#145](https://github.com/NahuelGenchi/lares/issues/145) | confirmed with tests, on a stand-in taskbar and on the real taskbar of GitHub's Windows runner; not used on a real Windows 11 desktop yet |
 | The top bar's popups: calendar, keyboard, Bluetooth, network and Tailscale, media, notifications, power, screenshot menu | [#147](https://github.com/NahuelGenchi/lares/issues/147) | confirmed drawn, light and dark, in a test copy; not clicked on a real desktop |
 | Launcher and clipboard history, each with its own switch | [#148](https://github.com/NahuelGenchi/lares/issues/148) | confirmed: drawn in a test copy, light and dark; switches on and off in tests; not used on a real desktop |
@@ -128,7 +128,7 @@ DirectWrite's headers are C++ only, so `win/shell/dwrite_c.h` declares the part 
 | :--- | :--- | :--- |
 | Shapes, text, wrapping, measuring and palettes, on see-through and opaque surfaces | `lares-shell-draw-test`, 38 checks, development PC and the Checks workflow | confirmed |
 | Every DirectWrite call draw.c makes goes through `dwrite_c.h` on a real factory | the same test: text that is drawn and measured | confirmed |
-| On screen | | planned with the bar and dock |
+| On screen | the bar, the dock, the popups, the viewers and Files all draw with it; each has its own checks below | built; the pictures of each were looked at (`--snapshot`), a real desktop in use was not |
 
 ## Settings
 
@@ -144,10 +144,13 @@ clipboard-history=false
 screenshot=false
 files=false
 viewers=false
+file-types=false
 
 [top-bar]
 auto-hide=false
 week-starts=sunday
+airdrop=false
+indicators=false
 
 [dock]
 hide=when-covered
@@ -157,6 +160,14 @@ media=true
 
 [general]
 animations=true
+
+[clock]
+hour24=true
+seconds=false
+weekday=true
+date=true
+date-style=0
+format=
 
 [dock-pin 1]
 name=Terminal
@@ -209,7 +220,7 @@ A switch writes `shell.ini`, then `win/src/shell_service.cpp` puts what runs in 
 
 The dock starts with File Explorer, the browser Windows opens links with, a terminal and Lares, each only when found ([Other programs](#other-programs)); once the user changes it, `shell.ini` keeps the pins. Win+1 to Win+0 bring the dock's apps to the front; the keyboard hook that sees them is only installed while the dock is on.
 
-**Until the rest of the shell arrives**, the dock's Start button opens Windows' own Start menu (or the launcher, when it is on), and the screenshot menu's entries open Windows' snipping unless the screenshot tool is on. The sharing button is left out until the AirDrop panel (part 6). The bar's other buttons open Lares' popups (below).
+**With the other parts off**, the dock's Start button opens Windows' own Start menu (the launcher, when it is on), the screenshot menu's entries open Windows' snipping (Lares' screenshot tool, when it is on), and the bar has no [AirDrop button](#airdrop-in-the-top-bar). The bar's other buttons open Lares' popups (below).
 
 **Checking a build on a PC someone works on.** `lares-shell --isolated` (or `LARES_SHELL_ISOLATED=1`) runs a copy that hides nothing, reserves no space, puts its windows far off the screen, installs no keyboard hook and opens nothing. `lares-shell --snapshot DIR` does the same with both parts on, draws them once into `DIR\top-bar.png` and `DIR\dock.png`, and ends; `LARES_COLOR_SCHEME=light` or `dark` picks the palette.
 
@@ -276,7 +287,7 @@ The text comes from a picture string with the letters Windows uses (`win/shell/c
 
 ### The launcher and clipboard history
 
-Two more parts run in `lares-shell.exe`, each with its own switch under **Launcher and clipboard** in Settings, off by default (issue [#148](https://github.com/NahuelGenchi/lares/issues/148)). Either one on is enough for the shell to run, with or without the bar and dock; the Windows taskbar stays unless the dock is on.
+Two more parts run in `lares-shell.exe`, each with its own switch under **Launcher and tools** in Settings, off by default (issue [#148](https://github.com/NahuelGenchi/lares/issues/148)). Either one on is enough for the shell to run, with or without the bar and dock; the Windows taskbar stays unless the dock is on.
 
 - **Launcher** (`win/shell/launcher.c`): Alt+Space opens it. With nothing typed it shows the dock's first nine pinned apps; typing searches the Start menu's shortcuts (the user's and all users'), the installed Store apps Windows lists, and a few Settings pages and Windows tools, and works out sums (`sqrt(144)*2`, percentages such as `200*15%`, `pi`, functions), copying the answer with Enter. It never reads the user's own folders. A second setting, **Open it with the Windows key**, makes a lone tap of the Windows key open it instead of Start; off by default and greyed out while the launcher is off. With the launcher on, the dock's Start button opens it too.
 - **Clipboard history** (`win/shell/clipboard.c`): Alt+V opens it; Win+V stays Windows' own. Windows tells the shell when the clipboard changes, so nothing polls. Up to 50 text clips and a few pictures (as PNG) stay in memory, within 6 MB in all; pinned text is kept on this PC in `%APPDATA%\lares\clipboard-pins.txt` (`clipboard-pins-dry.txt` in a dry run). With the switch off nothing is watched or kept; pins already saved stay in that file.
@@ -323,7 +334,7 @@ With `LARES_SHELL_ISOLATED=1` it runs as a test copy: its windows sit far off th
 
 The palettes and layout are the prototype's (owner decision in [#124](https://github.com/NahuelGenchi/lares/issues/124)); the comments that named the applications they were modelled on are gone.
 
-The **Viewers** switch (Settings, **Files and viewers**, off by default) lets Lares' own parts use them: the launcher gets a **Text Editor**, and the screenshot preview opens a saved capture in the image viewer. Windows' own apps stay the default for the user's files; making Lares the default is the optional last part of this stage.
+The **Viewers** switch (Settings, **Files and viewers**, off by default) lets Lares' own parts use them: the launcher gets a **Text Editor**, and the screenshot preview opens a saved capture in the image viewer. Windows' own apps stay the default for the user's files; [Lares in Open with](#markdown-and-pictures-in-lares-viewers) is the switch that offers Lares for them.
 
 | Case | How | Status |
 | :--- | :--- | :--- |

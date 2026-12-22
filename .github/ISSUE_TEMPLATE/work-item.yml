@@ -31,6 +31,7 @@ body:
         - M2 — Controllers and devices
         - M3 — Remote play
         - M4 — Release
+        - M5 — Windows port
       default: 1
     validations:
       required: true
@@ -45,14 +46,14 @@ body:
     id: completion
     attributes:
       label: Completion criteria
-      description: Define the concrete deliverable and how it will be checked (make check, a hidden test shell, real hardware, or review).
+      description: Define the concrete deliverable and how it will be checked (the Windows build and tests, make check, a dry run, real hardware, or review).
     validations:
       required: true
   - type: textarea
     id: constraints
     attributes:
       label: Dependencies, evidence, and constraints
-      description: Link related issues, screenshots, logs (sanitized), and primary sources. Name your distribution, GNOME and GTK versions, and the hardware when they matter.
+      description: Link related issues, screenshots, logs (sanitized), and primary sources. Name your Windows version (or your distribution, GNOME and GTK versions) and the hardware when they matter.
       placeholder: "Dependencies: none known. Evidence: ... Constraints: ..."
     validations:
       required: true

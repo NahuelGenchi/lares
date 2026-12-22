@@ -2,7 +2,7 @@
 
 [Back to README](../README.md) · Issue [#127](https://github.com/NahuelGenchi/lares/issues/127)
 
-Lares for Windows will be able to put its own bar and dock in place of the Windows taskbar. This page is about what happens when something goes wrong: a crash, a kill, a hang, a power cut. The rule is that the user always keeps a working desktop, and the Windows taskbar comes back by itself.
+Lares for Windows can put its own bar and dock in place of the Windows taskbar, once the dock is turned on in Settings. This page is about what happens when something goes wrong: a crash, a kill, a hang, a power cut. The rule is that the user always keeps a working desktop, and the Windows taskbar comes back by itself.
 
 Each claim is marked **confirmed** (a recorded check establishes it), **reported** (documented by Microsoft, not checked here), **planned** or **blocked**. Most of what is here was checked with a stand-in for the bar and dock, `lares-test-shell.exe`, which is built for tests and never installed. The real bar and dock, `lares-shell.exe`, came in later ([docs/SHELL.md](SHELL.md), issue [#145](https://github.com/NahuelGenchi/lares/issues/145)); `lares-shell-test` turns them on and off through the guard.
 
@@ -100,7 +100,7 @@ lares_journal_change(&journal, "feature-name", "registry",
 lares_journal_undo(&journal, NULL, 0, 0, &result);        /* everything, newest first */
 ```
 
-A backend is a pair of functions that read and write one kind of setting. Two exist: `registry` (`win/journal/journal_win.h`, a value under `HKCU` or `HKLM`, including one that was not there) and `taskbar` (`win/guard/taskbar_journal.h`, the taskbar's auto-hide). The guard's own state file now holds only whether the taskbar's windows are hidden; auto-hide, the part that outlives a session, is in the journal.
+A backend is a pair of functions that read and write one kind of setting. Three exist: `registry` (`win/journal/journal_win.h`, a value under `HKCU` or `HKLM`, including one that was not there), `registry-key` (the same file, a whole key, which undo deletes only once it is empty) and `taskbar` (`win/guard/taskbar_journal.h`, the taskbar's auto-hide). The guard's own state file now holds only whether the taskbar's windows are hidden; auto-hide, the part that outlives a session, is in the journal.
 
 The file is plain text, one record a line, each with a CRC-32. It holds setting names and values, which can include paths; it stays on the PC like every other Lares file.
 

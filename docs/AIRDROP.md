@@ -2,7 +2,7 @@
 
 [Back to README](../README.md) · Research issue [#64](https://github.com/NahuelGenchi/lares/issues/64)
 
-This is the design for sending and receiving files between Lares and iPhones, iPads and Macs over AirDrop. Each statement is marked **confirmed** (seen in our own capture or in Apple's documents), **reported** (stated by another project or by press, not checked by us), **planned** (what Lares will do) or **unknown**.
+This is the design for sending and receiving files between Lares and iPhones, iPads and Macs over AirDrop. Each statement is marked **confirmed** (seen in our own capture, in a recorded check or in Apple's documents), **reported** (stated by another project or by press, not checked by us), **planned** (what Lares will do) or **unknown**.
 
 AirDrop is a trademark of Apple Inc. Lares is not affiliated with Apple. Nothing here is from Apple: the protocol is known from published research and independent implementations.
 
@@ -10,8 +10,8 @@ AirDrop is a trademark of Apple Inc. Lares is not affiliated with Apple. Nothing
 
 | Feature | Lares | Why |
 | :--- | :--- | :--- |
-| Send to an Apple device set to *Everyone for 10 minutes* | planned | Reported working by OpenDrop and owly; Google's Quick Share does the same |
-| Receive from any Apple device | planned | The Apple sender only needs Lares to answer; reported by owly |
+| Send to an Apple device set to *Everyone for 10 minutes* | confirmed with an iPhone 17, on Linux and on Windows ([Status](#status)); no iPad or Mac checked | Google's Quick Share does the same (reported) |
+| Receive from any Apple device | confirmed with an iPhone 17, on Linux and on Windows ([Status](#status)); no iPad or Mac checked | The Apple sender only needs Lares to answer |
 | Send to an Apple device set to *Contacts Only* | blocked | Needs an identity Apple issues to signed-in Apple devices (an Apple-signed certificate and validation record). Only extraction from the owner's own Mac gives one, which is not a path for a shipped app. Google's Quick Share has the same limit |
 | Show as a contact on the iPhone | blocked | Same identity |
 | NameDrop, AirDrop codes, finishing over the internet | blocked | Need an Apple account; codes are new in iOS 26.2 and undocumented |
@@ -57,7 +57,7 @@ owly reports the same pattern and its cost: a 2.4 GHz-only Realtek USB adapter r
 
 | Part | Need | Development PC |
 | :--- | :--- | :--- |
-| Wi-Fi | Monitor mode with frame injection, plus ad-hoc mode, a hidden AP or active monitor so the card ACKs. 5 GHz (44 or 149) is several times faster than channel 6 | Realtek RTL8188CUS-family USB adapter (`0bda:018a`, driver `rtl8192cu`): monitor mode and ad-hoc (IBSS) confirmed by `iw`, no active monitor, 2.4 GHz only. Receiving AWDL confirmed; sending untested |
+| Wi-Fi | Monitor mode with frame injection, plus ad-hoc mode, a hidden AP or active monitor so the card ACKs. 5 GHz (44 or 149) is several times faster than channel 6 | Realtek RTL8188CUS-family USB adapter (`0bda:018a`, driver `rtl8192cu`): monitor mode and ad-hoc (IBSS) confirmed by `iw`, no active monitor, 2.4 GHz only. Received and sent with an iPhone in one session, then failed (below) |
 | Bluetooth | LE advertising, for waking receivers when sending | USB Bluetooth dongle, LE advertising listed by BlueZ (31-byte adverts) |
 
 owly's driver table is the best list of cards known to work: dual-band Realtek `rtw88`/`rtw89` and MediaTek `mt76` cards work best; Intel cards work on channel 6 only, with Wi-Fi off during a session (reported).

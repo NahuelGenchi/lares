@@ -66,7 +66,8 @@ jobs:
             M1: ['M1 — Overview and hardware', 'The window and its sidebar, the Overview and Hardware sections, plus defects and their fixes.'],
             M2: ['M2 — Controllers and devices', 'The Controller and Headphones sections, the background helper and the top-bar addon.'],
             M3: ['M3 — Remote play', 'The Remote section, its setup guide, and Tailscale, Sunshine and Moonlight.'],
-            M4: ['M4 — Release', 'Packaging, distribution packages and versioned releases.']
+            M4: ['M4 — Release', 'Packaging, distribution packages and versioned releases.'],
+            M5: ['M5 — Windows port', 'Native Win32 and Direct2D port of Lares for Windows 11: Overview, Hardware, Controller, Headphones, Keyboard, Mouse, Remote, Settings and the background tray helper.']
           };
           const existingMilestones = await list('/milestones?state=all');
           const milestones = {};
@@ -100,7 +101,7 @@ jobs:
             const path = `/issues/${item.number}`;
             const body = item.body ?? '';
             const labels = new Set(item.labels.map(label => label.name));
-            const milestoneKey = body.match(/(?:^Milestone:\s*|^### Milestone\s*\n\s*)(M[0-4])\b/im)?.[1];
+            const milestoneKey = body.match(/(?:^Milestone:\s*|^### Milestone\s*\n\s*)(M[0-5])\b/im)?.[1];
             let desired = item.milestone ?? milestones[milestoneKey ?? 'M1'];
             let incomplete = false;
             if (item.pull_request) {
