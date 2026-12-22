@@ -24,9 +24,13 @@ For non-file operations (repository settings, releases), put sanitized commands 
 
 ## Checks
 
-`make check` builds Lares and its helper with warnings as errors, runs the unit tests in `tests/`, and parses the top-bar addon's JavaScript and tests its controller picture under Node. The Checks workflow runs the same on every PR, on Ubuntu 26.04 with GTK 4.22, and `main` requires it to pass. It shows that the code builds and that the plain-data parts work, not that the window behaves. A change to those parts comes with a test.
+On Windows, `cmake -S win -B win/build -A x64`, `cmake --build win/build --config Release` and `ctest --test-dir win/build -C Release --output-on-failure` build Lares with warnings as errors and run the tests in `win/tests/`, on a stand-in taskbar and made-up data. The Checks workflow does the same on every PR, on GitHub's Windows runner, and adds checks on that machine's real taskbar.
 
-Window checks run Lares in a dry run (`LARES_DRY_RUN=1`), which pretends every change to the screen, services and Bluetooth and keeps its own settings, or in a separate, hidden GNOME Shell with its own settings; they never change your running session. Hardware checks name the device, its connection and its driver, and say whether it was real or simulated. Report each separately in the PR's delivery record, and say what was not run.
+On Linux, `make check` builds Lares and its helper with warnings as errors, runs the unit tests in `tests/`, and parses the top-bar addon's JavaScript and tests its controller picture under Node. The Checks workflow runs the same on every PR, on Ubuntu 26.04 with GTK 4.22, and `main` requires it to pass.
+
+Each shows that the code builds and that the plain-data parts work, not that the window behaves. A change to those parts comes with a test.
+
+Window checks run Lares in a dry run (`LARES_DRY_RUN=1`), which pretends every change to the screen, services and Bluetooth and keeps its own settings, or, on Linux, in a separate, hidden GNOME Shell with its own settings; they never change your running session. Hardware checks name the device, its connection and its driver, and say whether it was real or simulated. Report each separately in the PR's delivery record, and say what was not run.
 
 A change to how Lares looks is checked in light and dark before it is proposed.
 
