@@ -8,9 +8,6 @@
 
 namespace lares {
 
-inline constexpr int kPadIdleChoices = 4;
-inline constexpr int kPadIdleMinutes[kPadIdleChoices] = { 5, 10, 15, 30 };
-
 // Settings > Accessibility > Size: how much larger or smaller than Windows'
 // own display scale the window is drawn, in percent.
 inline constexpr int kSizeChoices = 7;
@@ -25,7 +22,7 @@ struct PadPrefs {
     bool alerts = true;
     bool notices = true;
     bool keep_awake = false;
-    bool idle_disconnect = false;
+    bool idle_disconnect = false; // Linux only: read and saved again, with no effect here (issue #170)
     int idle_minutes = 15;
     bool topbar = false;
     bool topbar_level = false;
@@ -113,6 +110,9 @@ bool load_shell_prefs(const std::wstring& path, ShellPrefs& out);
 bool save_shell_prefs(const std::wstring& path, const ShellPrefs& prefs);
 
 bool padconf_needs_helper(const PadPrefs& p);
+// Whether the helper reads what is pressed, every 16 ms, rather than only
+// which controllers are there.
+bool padconf_needs_live_input(const PadPrefs& p);
 
 PadPrefs parse_pad_ini(const std::string& text);
 std::string serialize_pad_ini(const PadPrefs& prefs);

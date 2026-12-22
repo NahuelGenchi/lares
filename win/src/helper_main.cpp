@@ -104,7 +104,7 @@ public:
 
         icon_ = create_gamepad_tray_icon(system_prefers_dark());
         pads_.set_notify_hwnd(hwnd_);
-        pads_.set_wanted(true, prefs_.keep_awake || prefs_.idle_disconnect);
+        pads_.set_wanted(true, padconf_needs_live_input(prefs_));
         /* A receiver coming back is a device change; nothing is polled. */
         DEV_BROADCAST_DEVICEINTERFACE_W filter = {};
         filter.dbcc_size = sizeof(filter);
@@ -375,7 +375,7 @@ private:
             return;
         }
         pads_.apply_nicknames(prefs_);
-        pads_.set_wanted(true, prefs_.keep_awake || prefs_.idle_disconnect);
+        pads_.set_wanted(true, padconf_needs_live_input(prefs_));
         pad_list_ = pads_.list();
         sync_tray_icon();
         sync_keyboard_live_light();

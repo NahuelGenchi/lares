@@ -26,7 +26,8 @@ Lares on Windows follows the same rules as Linux (`AGENTS.md`):
 | **Hardware: NVMe temperature** | confirmed | `CreateFileW("\\.\PhysicalDrive0", 0, ...)` + `IOCTL_STORAGE_QUERY_PROPERTY` (`StorageDeviceTemperatureProperty`, ID `52`) | Unprivileged when opened with `dwDesiredAccess = 0`; confirmed reading composite and sensor temps on the development PC |
 | **Hardware: CPU temperature** | blocked (without driver) | Windows exposes no unprivileged user-mode CPU package temp API; `MSAcpi_ThermalZoneTemperature` returns `Access denied` unprivileged and desktop boards rarely populate it | Lares ships no kernel driver (no WinRing0 / MSR driver), so CPU temperature displays as unavailable (`--`) unless a safe user-mode source is available |
 | **Controller: Buttons, Sticks, Vibration** | reported / planned | `xinput1_4.dll` (`XInputGetStateEx` ordinal `#100` for Guide, `XInputSetState` for motors) + `Windows.Gaming.Input` / Raw Input for model metadata; shared pixel map `data/pad/controller.txt` | Up to 4 XInput slots; `WM_DEVICECHANGE` for hotplug |
-| **Controller: Battery & BT disconnect** | reported / planned | `XInputGetBatteryInformation` + PnP property `{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2` (Bluetooth HFP/BAS battery); `IOCTL_BTH_DISCONNECT_DEVICE` for idle/manual Bluetooth disconnect | Keep-awake uses `SetThreadExecutionState(ES_DISPLAY_REQUIRED)` |
+| **Controller: Battery** | reported / planned | `XInputGetBatteryInformation` + PnP property `{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2` (Bluetooth HFP/BAS battery) | Keep-awake uses `SetThreadExecutionState(ES_DISPLAY_REQUIRED)` |
+| **Controller: Disconnect when idle** | blocked (issue #170) | None that works on current Xbox controllers without administrator rights | The switch isn't shown on Windows: see *Disconnecting an idle controller* |
 | **Controller: Programs holding pad open** | blocked | Windows has no unprivileged equivalent to scanning `/proc/<pid>/fd` for input nodes | Omitted on Windows rather than requiring elevated handle-table inspection |
 | **Controller: Firmware update hint** | reported / planned | USB/BT `bcdDevice` via `HidD_GetAttributes` / PnP `DEVPKEY_Device_HardwareIds` | Same hint threshold when version is reported |
 | **Headphones (Bluetooth / AirPods)** | reported / planned | `BluetoothFindFirstDevice` + PnP `BTHENUM`/`BTHLEDevice` battery property + `Windows.Devices.Bluetooth` connect/disconnect | Same card layout; shown only when paired |
@@ -46,6 +47,17 @@ Windows 11 paints any HID LampArray itself while Dynamic Lighting is on for it, 
 - **Where it shows:** the HyperX receiver's LampArray (`MI_03`, `MI_04` on its cable), and the G715 through a virtual LampArray (`HID_DEVICE_SYSTEM_VHF`, under `USB\VID_046D&PID_C547&LAMPARRAY\…_SLOT00`) made by the **Logitech LampArray Service** (`logi_lamparray_service`, from Windows Update) while it runs. On the development PC that service is set to manual and stopped, so it paints nothing.
 - **What Lares reads:** `HKCU\Software\Microsoft\Lighting` `AmbientLightingEnabled` (0 turns it off everywhere) and, per device, `…\Lighting\Devices\<interface path without \\?\>` `AmbientLightingEnabled`. It watches that key with `RegNotifyChangeKeyValue`, so the note goes as soon as it's turned off. **Confirmed** for the global switch; the per-device value follows the same layout but wasn't switched on its own.
 - **What Lares does:** the Mouse and Keyboard pages say Windows is painting the lights and offer **Open Dynamic Lighting** (`ms-settings:personalization-lighting`). Lares doesn't change the setting itself, nor fight Windows by sending the LampArray autonomous-mode report.
+
+## Disconnecting an idle controller
+
+On Linux, Lares disconnects a Bluetooth controller that nobody has used for a while. On Windows it doesn't, and its Controller section has no switch for it (**blocked**, issue #170). No controller was tried on Windows for this: what follows is **reported** by Microsoft and by projects that tested real ones.
+
+- **The Bluetooth call covers the older kind of link only.** `IOCTL_BTH_DISCONNECT_DEVICE`, sent to the Bluetooth radio with the controller's address, drops Classic Bluetooth links, and is how other programs switch off PlayStation controllers. Current Xbox controllers use Bluetooth LE, and so do Xbox One, Elite Series 2 and Adaptive ones after [a firmware update](https://news.xbox.com/en-us/2021/09/08/xbox-controller-firmware-update/). For an Xbox controller on Bluetooth LE it fails with error 1167, "the device is not connected" ([pad-to-kbm #56](https://github.com/Luotee/pad-to-kbm/issues/56)).
+- **XInput's own power-off is refused too.** `XInputPowerOffController` (`xinput1_4.dll`, ordinal 103, undocumented) gives the same error there, and Windows' driver turns it down for an Xbox Series controller on Bluetooth ([PadForge #162](https://github.com/hifihedgehog/PadForge/issues/162)).
+- **What does work needs administrator rights.** PadForge, which always runs as administrator, disables the controller's Bluetooth device for 30 seconds, until the controller gives up and switches itself off; after 0.4 seconds it only reconnected. Lares runs as the user, and a program that stopped in those 30 seconds would leave the controller disabled.
+- **A switch for some controllers would mislead.** The Bluetooth call may still work for an Xbox controller on older firmware (not checked), but what Lares reads through XInput doesn't say which kind of link a controller uses, so the switch would show and do nothing for everyone else.
+
+`idle-disconnect` and `idle-disconnect-minutes` stay in `pad.ini`, which has the same layout on Linux: Windows reads and saves them, and they start nothing. If Windows gains a call that works for Bluetooth LE without administrator rights, the timing to port is in `src/pad/padbg.c`.
 
 ## AirDrop without WSL
 
@@ -129,7 +141,7 @@ The Linux build (`Makefile` and Ubuntu 26.04 `make check`) stays completely inta
 | `win/src/hw.c` | CPU, RAM, disk space, NVMe temp (`IOCTL_STORAGE_QUERY_PROPERTY`), AMD ADL / NVIDIA NVML / PDH GPU telemetry |
 | `win/src/remote.c` | Display modes (`EnumDisplaySettingsW` / `ChangeDisplaySettingsExW`), Tailscale CLI, `SunshineService` SCM + one-time Allow ACL, `sunshine.log` / `sunshine_state.json`, `lares.ini` in `%APPDATA%\lares\` |
 | `win/src/hid_win.cpp`, `win/src/devices.cpp` | Win32 `SetupAPI` + `hid.dll` exchanges for HyperX and Logitech G715 (`hid_win.cpp`), the shared codecs and the window's device manager (`devices.cpp`), Bluetooth discovery |
-| `win/src/pad/` | XInput + `Windows.Gaming.Input` live state, rumble, battery, nicknames, Bluetooth disconnect, keep-awake |
+| `win/src/pad/` | XInput + `Windows.Gaming.Input` live state, rumble, battery, nicknames, keep-awake |
 | `win/src/helper_main.cpp`, `win/src/livelight.cpp` | `lares-pad.exe`: hidden window, `Shell_NotifyIconW` tray icon and menu, G715 live lighting, alerts, keep-awake |
 | `win/src/share_win.cpp`, `win/src/ui_share.cpp`, `win/src/ble_wake.cpp` | AirDrop's end in `lares.exe`: what's set up, the session with `lares-share.exe` and what it says (`share_win.cpp`), the Share page (`ui_share.cpp`) and the Bluetooth LE wake-up (`ble_wake.cpp`) |
 | `win/share/` | `lares-share.exe`: the RTL8188EU driver, the AWDL link, IPv6, TLS and AirDrop (see *AirDrop without WSL*), with `src/awdl/node.c` and `frame.c` built as they are; tested by `lares-share-unit` (`win/tests/share_*.cpp`) |
@@ -143,7 +155,7 @@ The Linux build (`Makefile` and Ubuntu 26.04 `make check`) stays completely inta
 ### Config and state locations on Windows
 
 - `%APPDATA%\lares\lares.ini` — Remote mode, saved screen/service choices and setup readiness (same INI layout as `~/.config/lares/lares.ini`; dry run uses `lares-dry.ini`).
-- `%APPDATA%\lares\pad.ini` — Controller alerts, notices, keep-awake, idle disconnect, tray icon preferences, G715 live lighting, background toggle and nicknames (same INI layout as `~/.config/lares/pad.ini`), the window's Size as `[window] size=<percent>` (written only when it isn't 100), and AirDrop's media format as `[share] media-format=original` (written only when non-default; Windows only, Linux ignores both groups).
+- `%APPDATA%\lares\pad.ini` — Controller alerts, notices, keep-awake, idle disconnect (kept for Linux, no effect on Windows), tray icon preferences, G715 live lighting, background toggle and nicknames (same INI layout as `~/.config/lares/pad.ini`), the window's Size as `[window] size=<percent>` (written only when it isn't 100), and AirDrop's media format as `[share] media-format=original` (written only when non-default; Windows only, Linux ignores both groups).
 - `%APPDATA%\lares\airdrop-contacts.ini` — Saved AirDrop contacts and profile photo paths for Contacts Only hash matching and radar avatars (dry run uses `airdrop-contacts-dry.ini`). Emails, phone numbers and SHA-256 hashes are never logged.
 - `%LOCALAPPDATA%\lares\share.log` and `lares-awdl.log`: when each step of AirDrop happened and what the link counted, started afresh each session, with no names or addresses, on this PC only.
 - `%LOCALAPPDATA%\Lares\journal.log`: the change journal, every Windows setting Lares has changed and not yet put back; removed when nothing is left to undo. `%LOCALAPPDATA%\Lares\guard.state`: what the guard knows (see [SAFETY.md](SAFETY.md)). A dry run reads `journal-dry.log`, or the file `LARES_JOURNAL` names.
@@ -165,8 +177,8 @@ Each phase will be tracked as its own issue and PR under **M5 — Windows port**
 2. **M5.2 — Overview & Hardware:** `win/src/hw.c` (CPU, RAM, disk space, NVMe temp, AMD ADL / PDH GPU load & temp) with worker-thread reads, Overview summary cards, and live Hardware graphs.
 3. **M5.3 — Remote section & CLI:** `win/src/remote.c` (`lares home` / `remote` / `status` / `restore`), three-step setup guide, Home/Remote spring switch, Win32 display mode picker, Tailscale + `SunshineService` control (with one-time **Allow** DACL helper), and Moonlight live badge.
 4. **M5.4 — Mouse (HyperX) & Keyboard (Logitech G715) & Headphones:** shared pure-C protocol codecs + Win32 HID transport (`win/src/hid_win.c`), HyperX Pulsefire Haste 2 Wireless (receiver & cable) battery/DPI/polling/LOD/lighting, Logitech G715 HID++ 2.0 brightness/onboard profile/timers/startup & shutdown effects, and Bluetooth Headphones card.
-5. **M5.5 — Controller section:** shared `pad_map` pixel-art controller canvas (`data/pad/controller.txt`), XInput + `Windows.Gaming.Input` Buttons/Sticks/Vibration tabs, battery, nicknames, Bluetooth pairing & disconnect, and controller settings.
-6. **M5.6 — Background helper & System Tray (`lares-pad.exe`):** hidden background helper, `Shell_NotifyIconW` tray icon & custom controller popup menu, low-battery & connection notifications, keep-awake, idle disconnect, G715 live lighting playback, and autostart toggle.
+5. **M5.5 — Controller section:** shared `pad_map` pixel-art controller canvas (`data/pad/controller.txt`), XInput + `Windows.Gaming.Input` Buttons/Sticks/Vibration tabs, battery, nicknames, Bluetooth pairing, and controller settings.
+6. **M5.6 — Background helper & System Tray (`lares-pad.exe`):** hidden background helper, `Shell_NotifyIconW` tray icon & custom controller popup menu, low-battery & connection notifications, keep-awake, G715 live lighting playback, and autostart toggle.
 
 ## Decisions before building
 
@@ -179,5 +191,6 @@ Each phase will be tracked as its own issue and PR under **M5 — Windows port**
 
 - Installed Windows 11 SDK `10.0.26100.0` headers (`winioctl.h`, `hidsdi.h`, `d2d1_1.h`, `dwrite_3.h`, `Xinput.h`, `winsvc.h`, `bluetoothapis.h`).
 - Microsoft Learn: Direct2D Render Targets (`D2D1_RENDER_TARGET_TYPE_SOFTWARE`), `IOCTL_STORAGE_QUERY_PROPERTY` (`StorageDeviceTemperatureProperty`), `ChangeDisplaySettingsExW`, `Shell_NotifyIconW`, `XInput`, `Windows.Gaming.Input`, `SetServiceObjectSecurity`.
+- Disconnecting a controller: Microsoft Learn, [`IOCTL_BTH_DISCONNECT_DEVICE`](https://learn.microsoft.com/windows-hardware/drivers/ddi/bthioctl/ni-bthioctl-ioctl_bth_disconnect_device); tests on real controllers in [PadForge #162](https://github.com/hifihedgehog/PadForge/issues/162) and [pad-to-kbm #56](https://github.com/Luotee/pad-to-kbm/issues/56).
 - AMD Display Library (ADL) SDK (`ADL_Overdrive5_Temperature_Get`, `ADL_Overdrive5_CurrentActivity_Get`).
 - Lares source (`src/hardware.h`, `src/devices.h`, `src/hyperx.h`, `src/hidpp.h`, `src/remote_model.h`, `src/remote_model.c`, `src/pad/padconf.h`, `src/pad_map.h`, `data/style.css`).
