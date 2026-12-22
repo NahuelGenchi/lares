@@ -733,35 +733,9 @@ void MainWindow::draw_controller_page(ID2D1RenderTarget* rt, const Palette& pal,
 
     heading(L"While you play");
     y += boxed(rt, pal, x, y, w, kCardPad, [&](float top) {
-        float cy = toggle(top, L"Keep the screen awake", L"No dimming or locking while you play.", &pad_prefs_.keep_awake);
-        cy = setting_line(rt, pal, ix, cy, iw);
-        cy = toggle(cy, L"Disconnect idle controllers", L"Saves controller battery. They stay paired.",
-                    &pad_prefs_.idle_disconnect);
-        // How long, under the switch while it's on: the choice nearest the saved minutes.
-        if (pad_prefs_.idle_disconnect) {
-            cy = setting_line(rt, pal, ix, cy, iw);
-            Dropdown d;
-            d.key = "idle";
-            int nearest = 0;
-            for (int i = 0; i < kPadIdleChoices; ++i) {
-                d.choices.push_back(std::to_wstring(kPadIdleMinutes[i]) + L" min");
-                d.values.push_back(kPadIdleMinutes[i]);
-                if (std::abs(kPadIdleMinutes[i] - pad_prefs_.idle_minutes) <
-                    std::abs(kPadIdleMinutes[nearest] - pad_prefs_.idle_minutes)) {
-                    nearest = i;
-                }
-            }
-            d.checked = nearest;
-            d.enabled = on;
-            d.pick = [this](int minutes) {
-                pad_prefs_.idle_minutes = minutes;
-                save_pad_prefs(pad_path_, pad_prefs_);
-                pad_service_sync(pad_prefs_, opts_.dry_run);
-                InvalidateRect(hwnd_, nullptr, FALSE);
-            };
-            cy += setting_dropdown(rt, pal, ix, cy, iw, L"Disconnect after", nullptr, std::move(d));
-        }
-        return cy;
+        // No idle disconnect here: Windows refuses it for Xbox controllers without
+        // administrator rights (docs/WINDOWS.md, issue #170).
+        return toggle(top, L"Keep the screen awake", L"No dimming or locking while you play.", &pad_prefs_.keep_awake);
     });
 
     if (!pad_prefs_.nicknames.empty()) {
