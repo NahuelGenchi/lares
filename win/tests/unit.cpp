@@ -551,8 +551,23 @@ static void test_helper()
     prefs.alerts = false;
     prefs.notices = false;
     CHECK(!lares::padconf_needs_helper(prefs));
+    // Disconnecting idle controllers isn't done on Windows (issue #170): a
+    // pad.ini that has it on starts no helper and reads no controller for it,
+    // and keeps it when saved again.
+    lares::PadPrefs idle = lares::parse_pad_ini(
+        "[pad]\nlow-battery-alerts=false\nconnection-notices=false\nidle-disconnect=true\nidle-disconnect-minutes=10\n");
+    CHECK(idle.background && idle.idle_disconnect && idle.idle_minutes == 10);
+    CHECK(!lares::padconf_needs_helper(idle));
+    CHECK(!lares::padconf_needs_live_input(idle));
+    std::string idle_ini = lares::serialize_pad_ini(idle);
+    CHECK(idle_ini.find("idle-disconnect=true\nidle-disconnect-minutes=10\n") != std::string::npos);
+    idle.keep_awake = true;
+    CHECK(lares::padconf_needs_helper(idle));
+    CHECK(lares::padconf_needs_live_input(idle));
+
     prefs.key_light = "cycle";
     CHECK(lares::padconf_needs_helper(prefs));
+    CHECK(!lares::padconf_needs_live_input(prefs));
 
     std::vector<lares::PadInfo> pads;
     prefs.topbar = true;

@@ -46,6 +46,13 @@ Use one closing line per completed issue and `Refs #123` for unfinished parent o
 
 [`.github/workflows/project-tracking.yml`](../.github/workflows/project-tracking.yml) manages metadata, not software quality. It creates the milestones and tracking labels idempotently, processes issues before PRs, and fills missing milestones. An issue's explicit GitHub milestone wins; otherwise the form or `Milestone:` line is used, and unclassified issues fall back to M1.
 
+It runs when an issue or a PR is opened, edited, closed, reopened, labelled, unlabelled, or added to or removed from a milestone; when a PR gets new commits; on every push to `main`; and by hand. An issue or PR event checks that record and every open one; a push or a manual run checks the closed ones too.
+
+PRs start it through GitHub's `pull_request` event, because GitHub blocks `pull_request_target` on public repositories by default. That leaves two gaps, which the next issue event, push to `main` or manual run fills:
+
+- A PR from a fork gets a read-only token, so its run skips the job.
+- A PR with a merge conflict starts no run until the conflict is fixed.
+
 PRs inherit a missing milestone from their first valid closing issue. PRs without a valid closing issue, or with a milestone mismatch, get the `needs-tracking` label; fix the body or milestone to clear it. The workflow does not comment.
 
 The job uses inline Node.js and the repository's `GITHUB_TOKEN` with only issue and PR write permissions. It has no checkout, third-party action, build, or test. PR text is parsed as data, never executed. To repair metadata after a missed run, use **Actions → Project tracking → Run workflow**.

@@ -114,11 +114,16 @@ int lares_taskbar_visible_count(void)
     return n;
 }
 
+/* ShowWindowAsync only puts the request in the queue of the taskbar's own
+ * thread, so a taskbar that looks visible may have a hiding on its way: a
+ * shell that hid it again and left a moment ago. Showing is therefore asked
+ * whether or not the taskbar looks visible. Requests are taken in the order
+ * they came, so this one lands after any such hiding (issue #175). */
 static void show_one(HWND window, void *ctx)
 {
     int show = *(int *)ctx;
-    if ((IsWindowVisible(window) != 0) != (show != 0))
-        ShowWindowAsync(window, show ? SW_SHOWNA : SW_HIDE);
+    if (show) ShowWindowAsync(window, SW_SHOWNA);
+    else if (IsWindowVisible(window)) ShowWindowAsync(window, SW_HIDE);
 }
 
 void lares_taskbar_show(int show)

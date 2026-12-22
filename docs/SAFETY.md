@@ -34,6 +34,8 @@ The limit of this design: if the guard and its twin are both killed in the same 
 
 Three calls, in `win/guard/guard_client.h`: `lares_guard_client_ready` once the bar is on screen, `lares_guard_client_message` first thing in its window procedure, `lares_guard_client_quit` before leaving on purpose. They cover saying "ready" and "quitting", saying "still answering" every two seconds from the thread that draws the bar, hiding the taskbar again when Explorer makes it anew or shows it again or the screens change, and giving it back at the end of the session. A shell started without a guard does none of this and leaves the Windows taskbar alone.
 
+Hiding and showing are only *asked* of Explorer, which carries the requests out in the order they came, when it gets to them. A shell that asks for the taskbar to be hidden again and leaves at once can leave that request waiting, and the taskbar still looks visible meanwhile. So the guard asks for the taskbar back even when it looks visible: that request comes last and has the last word. Until issue [#175](https://github.com/NahuelGenchi/lares/issues/175) it did not ask then, and the taskbar could stay hidden after the dock was switched off, with nothing left in the state file to bring it back.
+
 A shell must also end itself at once when it crashes, as the stand-in does, or Windows' own crash handling keeps the dead process around and the guard waiting.
 
 ### Small on purpose
@@ -192,6 +194,7 @@ Settings shows the newest report under **Crash reports**, with **Show me the rep
 | Display change | automatic, stand-in: a second taskbar and `WM_DISPLAYCHANGE` | both hidden, both back after a crash | confirmed for the stand-in; a real change of screens is **not checked** |
 | Sign-out | automatic, stand-in: `WM_QUERYENDSESSION` and `WM_ENDSESSION` sent to the shell | taskbar and auto-hide back, nothing counted as a crash, nothing started again; a sign-out that is called off changes nothing | confirmed for the stand-in; a real sign-out is **not checked** |
 | The real Windows taskbar: hidden, back after the shell is killed, back after the guard is killed, back after a clean quit | automatic, on GitHub's Windows runner (Windows Server) | back 51 ms after the shell was killed and 35 ms after the guard was | confirmed on Windows Server |
+| Given back while a hiding still waits for a busy Explorer ([#175](https://github.com/NahuelGenchi/lares/issues/175)) | automatic, stand-in taskbar; and the real one on GitHub's Windows runner, with the taskbar's thread held for half a second | taskbar back, and it stays; both fail without the fix | confirmed, the real one on Windows Server |
 | The real Windows 11 taskbar | | | **not checked**: on the development PC another program already hides the taskbar, and tests there must not touch it |
 | Sleep and wake, remote desktop sessions, more than one real screen | | | **not checked** |
 

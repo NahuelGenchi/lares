@@ -368,7 +368,12 @@ bool save_shell_prefs(const std::wstring& path, const ShellPrefs& prefs)
 bool padconf_needs_helper(const PadPrefs& p)
 {
     if (!p.background) return false;
-    return p.topbar || p.alerts || p.notices || p.keep_awake || p.idle_disconnect || (p.key_light != "own");
+    return p.topbar || p.alerts || p.notices || p.keep_awake || (p.key_light != "own");
+}
+
+bool padconf_needs_live_input(const PadPrefs& p)
+{
+    return p.keep_awake;
 }
 
 std::string serialize_pad_ini(const PadPrefs& p)

@@ -1,8 +1,129 @@
 # Lares
 
-Lares is one calm place to check and manage this PC and its devices. In Roman homes, the Lares were the spirits that watched over the house and everything in it.
+Lares is one calm place to check and manage a Windows 11 PC and its devices, and it aims to make Windows itself lighter. It has AirDrop and the Xbox controller tools that came from Padlight built in, and a top bar, dock, launcher and file manager of its own that stay off until you turn them on. In Roman homes, the Lares were the spirits that watched over the house and everything in it.
 
-## Sections
+It is a work in progress. There is no installer or release yet, so trying it means [building it](#build-and-run-on-windows). Lares began as a GNOME app for Linux; that version still builds, but its development is paused, and it has [its own part](#linux-paused) at the end of this page.
+
+## What it does on Windows 11
+
+**A lighter Windows** is the goal, not a result yet. Lares' own programs are small ([Light on the PC](#light-on-the-pc)), but what a whole PC gains from them in speed or memory has not been measured, and the switches meant to lighten Windows itself are planned. [Measured gains](#measured-gains) says how each one will be shown.
+
+**The desktop** is Lares' own top bar, dock, launcher, clipboard history, screenshot tool, Files and viewers. Every part has its own switch in Settings, off by default, and Windows looks exactly as it did until one is turned on. Most of it is confirmed only in tests so far; [The Windows desktop](#the-windows-desktop) lists each part.
+
+**Share** sends and receives files with iPhones, iPads and Macs over AirDrop, with nothing to install on the other device. Turn on *Everyone for 10 Minutes* to receive; each transfer asks first, and files land in Downloads without replacing anything. To send, pick files or drop them on a nearby device. It needs a USB Wi-Fi adapter with Realtek's RTL8188EU chip (`0bda:8179`), the one model supported so far, on 2.4 GHz only. Sending also needs Bluetooth switched on, to wake the other device. **Set up** hands that adapter to Lares once, behind one administrator prompt; Windows can't use it for Wi-Fi until **Give back to Windows** returns it.
+
+The owner checked AirDrop on Windows with an iPhone 17, one file each way. What came later (links, previews, very large files, Contacts Only) passes its tests but has not been tried with an iPhone. NameDrop and AirDrop codes need an Apple account and work with no non-Apple device. [docs/WINDOWS.md](docs/WINDOWS.md#airdrop-without-wsl) has how it works and every check, and [docs/AIRDROP.md](docs/AIRDROP.md) the design. AirDrop is a trademark of Apple Inc.; Lares is not affiliated with Apple.
+
+**Controller** is where Padlight's Xbox controller tools live now: a live pixel-art picture that marks every button pressed so far, a stick check with drift warnings, a vibration test for both motors, battery, model, nicknames, and Find controller, which makes it buzz. Low battery alerts, connection notices and keeping the screen awake while you play go on with the window closed, through a small helper that can show an icon by the clock. These are confirmed with tests and a made-up controller; no check with a real one on Windows is recorded yet. A controller left idle isn't disconnected, as it is on Linux: Windows refuses that for current Xbox controllers without administrator rights ([why](docs/WINDOWS.md#disconnecting-an-idle-controller)).
+
+**Overview** opens first, with the processor, graphics and memory load, the devices and the Remote mode; click any part to open its section. **Hardware** has live graphs for the processor and graphics card, memory use, and the system drive's space and temperature. The graphics card's temperature shows on AMD cards only, and the processor's not at all, since Windows gives it only to a kernel driver and Lares ships none.
+
+**Keyboard** and **Mouse** change the lighting and settings of two devices so far, the Logitech G715 and the HyperX Pulsefire Haste 2 Wireless, both checked on the real devices. Neither needs an administrator. When Windows' own Dynamic Lighting is painting over their lights, the page says so. **Headphones** lists paired Bluetooth headphones and speakers and whether each is connected.
+
+**Remote** is for playing this PC from another device, at home or away, with three free apps: Tailscale links the devices, Sunshine shares the screen, and Moonlight plays it on the other device. A three-step guide sets them up. After that, one switch goes between Home and Remote: Remote turns Sunshine and Tailscale on and can set a screen size that fills the other device, and Home puts it all back. Windows asks for an administrator once, so Lares can start and stop Sunshine.
+
+**Settings** holds the switches for every desktop part, the window's size, Run in the background, **Undo all**, and the newest crash report.
+
+## The Windows desktop
+
+Every part is opt-in, with a switch in Settings that is off by default. The Windows taskbar is hidden only while the dock is on, and comes back when it is turned off. [docs/SHELL.md](docs/SHELL.md) has the plan, the budget and every reading.
+
+| Part | Status |
+| :--- | :--- |
+| One drawing engine for every shell part: GDI+ with Lares' own ClearType blending, chosen over Direct2D's software target by measurement | confirmed ([docs/SHELL.md](docs/SHELL.md)) |
+| The drawing layer, and the shell's settings in Lares' own configuration with every part off; Tailscale, Sunshine, a terminal and the browser found the way Windows finds them | confirmed by tests |
+| Top bar and dock (`lares-shell.exe`, under `lares-guard.exe`): switches in Settings, off by default; the Windows taskbar is hidden only while the dock is on | confirmed with tests on a stand-in taskbar and, ten times in a row, on the real taskbar of GitHub's Windows runner; not yet used by a person on a real Windows 11 desktop |
+| The top bar's popups: calendar, keyboard, Bluetooth, network and Tailscale, media, notifications, power | confirmed drawn in a test copy, light and dark; not yet used on a real desktop |
+| The bar's clock in 24-hour time by default, with a right-click menu for 12-hour time, seconds, the day, the date style and a format of your own | confirmed with formatter tests and drawn in a test copy; the menu not opened on a real desktop |
+| Launcher (Alt+Space) and clipboard history (Alt+V), each with its own switch, off by default | confirmed in tests and drawn in a test copy; not yet used on a real desktop |
+| Process list, and a screenshot tool (Alt+Shift+S, W, F) with its own switch | confirmed in tests and drawn in a test copy; no real capture taken in a check |
+| An image viewer and a text and Markdown editor (`lares-view.exe`), with a Viewers switch | confirmed drawn with made-up files and, in the Checks workflow, opened, measured and ended with its last window |
+| Files (`lares-files.exe`) with tabs, Quick Look and drag and drop, with a Files switch | confirmed drawn with a made-up folder and, in the Checks workflow, opened, measured and ended with its last window |
+| AirDrop in the top bar, with its own switch, on the same sharing code, adapter and contacts as Share | confirmed drawn from made-up state and switched in tests; not yet used with a real device through the bar |
+| Device indicators in the bar (controller, headphones, keyboard, mouse, Remote mode), each opening its page in Lares, with their own switch | confirmed drawn from made-up state and switched in tests; not yet seen reacting to real devices |
+| Lares offered for Markdown and pictures in Open with, ending at Windows' Default apps page where you choose; never set as a default by itself | confirmed in tests and, on GitHub's runner, for real |
+
+## Crash safety
+
+Lares can put its own dock in place of the Windows taskbar, so what happens when something breaks comes first. [docs/SAFETY.md](docs/SAFETY.md) has the design, every check and what is still unchecked.
+
+| Part | What it does | Status |
+| :--- | :--- | :--- |
+| `lares-guard.exe` | Gives the Windows taskbar back, with auto-hide as it was, when the bar crashes, hangs or is killed, and when the guard itself is killed; stops after two crashes in five minutes and asks | confirmed with a stand-in bar, and on the real taskbar of Windows Server; not yet checked on a real Windows 11 taskbar, sign-out, Explorer restart or change of screens |
+| Safe mode | `--safe`, or Shift held while signing in, starts Lares with every shell part off and leaves the Windows desktop alone for the rest of the session | confirmed with a stand-in bar and in a dry run; Shift at a real sign-in is not yet checked |
+| Change journal | Writes down every Windows setting the shell changes, and flushes it to disk, before changing it; **Undo all** in Settings and `lares undo` put them back, also after a crash halfway | confirmed with tests, a program killed halfway included, and for the helper's start-up entry; a real loss of power is not checked, and the two changes that need administrator rights (Sunshine's permission, the Wi-Fi driver) are not in it yet ([docs/SAFETY.md](docs/SAFETY.md)) |
+| Crash reports | Written on the PC only, private details removed before the file is written, never sent; Settings can show and copy the newest | confirmed with a crash of the stand-in bar, and its report passes the privacy gate; a crash of Lares' own programs is not yet checked |
+
+## Light on the PC
+
+Lares on Windows is native C and C++, with no browser engine, no .NET and no kernel driver. This is what its programs use themselves. Each figure is from one PC or from GitHub's Windows runner, so yours will differ.
+
+| Program | Own memory | Measured |
+| :--- | ---: | :--- |
+| `lares.exe`, the window, open on Overview | 12.9 MB | [docs/GAINS.md](docs/GAINS.md#what-lares-itself-costs-on-windows) |
+| `lares-pad.exe`, the background helper | 3.7 MB | [docs/GAINS.md](docs/GAINS.md#what-lares-itself-costs-on-windows) |
+| `lares-shell.exe`, at rest with the bar, the dock, AirDrop and the device icons on | 16.5 to 18.7 MB | [docs/SHELL.md](docs/SHELL.md#budget) |
+| `lares-share.exe`, with the AirDrop link up | 5.2 MB | [docs/WINDOWS.md](docs/WINDOWS.md#airdrop-without-wsl) |
+
+Closing the window ends `lares.exe`. The helper runs only while a setting needs it, `lares-share.exe` only while AirDrop is in use, and the desktop's programs only while one of its parts is on. Devices are read only while something on screen or a setting needs them.
+
+## Measured gains
+
+What a Windows 11 PC gains or pays with Lares is shown as measured numbers, never as a promise. `tools/measure.ps1` records a PC at rest (memory in use and committed, processes and threads, processor and graphics card use, start-up entries, and the own memory of the programs you name) into a small file with nothing private in it, and compares a before with an after. [docs/GAINS.md](docs/GAINS.md) has the method and the results so far, each marked confirmed, reported, planned or blocked. How much memory, processor and graphics card use a whole PC saves is still marked planned.
+
+## Build and run on Windows
+
+It needs Windows 11 on an x64 PC, [CMake](https://cmake.org/download/) 3.20 or newer, and [Visual Studio 2022 or its Build Tools](https://visualstudio.microsoft.com/downloads/) with *Desktop development with C++* and the Windows 11 SDK (10.0.26100). No other library has to be downloaded. In a terminal:
+
+```powershell
+git clone https://github.com/NahuelGenchi/lares.git
+cd lares
+cmake -S win -B win/build -A x64
+cmake --build win/build --config Release
+```
+
+The programs land in `win\build\Release`. Keep them together, since they start each other, and open Lares with:
+
+```powershell
+.\win\build\Release\lares.exe
+```
+
+The tests run with the command below. They use a stand-in taskbar and made-up data, and leave the PC's own taskbar alone. The [Checks workflow](.github/workflows/checks.yml) builds and tests the same way on GitHub's Windows runner for every pull request.
+
+```powershell
+ctest --test-dir win/build -C Release --output-on-failure
+```
+
+The programs aren't signed, and Windows' Smart App Control blocks unsigned programs while it is on. There is no uninstaller yet: before deleting the folder, turn off the desktop parts and give the AirDrop adapter back to Windows, then run `lares undo`, which puts back the Windows settings Lares recorded changing.
+
+## From a terminal
+
+```powershell
+lares home      # or: lares remote
+lares status    # what is set right now
+lares restore   # apply the saved mode again
+lares undo      # put back every Windows setting Lares recorded, newest first
+lares --safe    # start with every desktop part off
+```
+
+On Windows, run them from `win\build\Release` as `.\lares.exe home`. `undo` and `--safe` are for Windows only.
+
+## Trying it without changing anything
+
+With `LARES_DRY_RUN` set, Lares pretends every change (screen, services, Bluetooth) and keeps its own settings file:
+
+```powershell
+$env:LARES_DRY_RUN = 1
+.\win\build\Release\lares.exe
+```
+
+`LARES_DRY_STREAM=1` adds a pretend Moonlight stream, `LARES_COLOR_SCHEME=dark` forces dark, and `LARES_SECTION=hardware` opens on a section. These work on Linux too. [docs/WINDOWS.md](docs/WINDOWS.md#config-and-state-locations-on-windows) has the ones for AirDrop on Windows and where each settings file is.
+
+## Linux (paused)
+
+Lares for Linux is a native GNOME app in C with GTK 4. Its development is paused while the work goes into Windows 11. The code stays here, and every pull request still builds it and runs its tests. This part describes it as it stands.
+
+### Sections on Linux
 
 **Overview** opens first. It shows the processor, graphics and memory load, every paired controller, headset, keyboard and mouse with its battery, and the Remote mode. Click any part to open its section.
 
@@ -20,9 +141,9 @@ A Logitech G715 on its Lightspeed receiver gets the same Allow button, which add
 
 **Settings** sits below Remote and is always there, with or without a controller. It holds what applies to Lares as a whole: Run in the background, and a Top bar group with a sub-section for each device that has an icon there. Today that is Xbox controller: show the icon, its battery level, and whether it hides without a controller.
 
-## Light on the PC
+### Light on Linux
 
-Lares is C with GTK 4. Its window uses about 18 to 30 MB of its own memory (47 to 49 MB counting every shared library in full). It draws with GTK's software renderer, since the GPU renderers load the graphics driver and use about 100 MB. Nothing is read unless a section that shows it is on screen and the window isn't minimized; controllers are read straight from their evdev nodes, never through a helper process. A mouse whose battery only its own protocol reports is asked every five minutes while its battery is on screen, in a worker thread; its settings are read when Mouse opens, and its receiver's node is listened to, not polled, while Mouse shows. Closing the window ends it.
+The window uses about 18 to 30 MB of its own memory (47 to 49 MB counting every shared library in full). It draws with GTK's software renderer, since the GPU renderers load the graphics driver and use about 100 MB. Nothing is read unless a section that shows it is on screen and the window isn't minimized; controllers are read straight from their evdev nodes, never through a helper process. A mouse whose battery only its own protocol reports is asked every five minutes while its battery is on screen, in a worker thread; its settings are read when Mouse opens, and its receiver's node is listened to, not polled, while Mouse shows. Closing the window ends it.
 
 The background helper, `lares-pad`, links GLib alone and uses under 1 MB of its own (about 7 MB RSS). It runs alerts, notices, keeping the screen awake and idle disconnect while Lares is closed, plays a G715's live lighting, and gives the top-bar addon its readings over D-Bus. It reads a controller only while a feature needs it, listens to the keyboard's receiver only while it plays a live lighting, waiting on each device with no polling, and quits by itself when no setting needs it. Lares starts and stops it through systemd, and the Run in the background switch, in Settings, turns it off.
 
@@ -30,41 +151,7 @@ Share starts nothing until *Receive* is on or files are picked to send. Then `la
 
 The top-bar addon (`lares@nahuelgenchi.github.io`) is JavaScript, because GNOME Shell runs nothing else in the top bar. It only draws: every reading and action comes from the helper. It stays off until Show the icon is turned on under Top bar in Lares' Settings, and GNOME loads it at the next log-in after it is first installed.
 
-## Measured gains
-
-What a Windows 11 PC gains or pays with Lares is shown as measured numbers, never as a promise. `tools/measure.ps1` records a PC at rest (memory in use and committed, processes and threads, processor and graphics card use, start-up entries, and the own memory of the programs you name) into a small file with nothing private in it, and compares a before with an after. [docs/GAINS.md](docs/GAINS.md) has the method and the results so far, each marked confirmed, reported, planned or blocked.
-
-## Crash safety on Windows
-
-Lares for Windows will be able to put its own bar in place of the Windows taskbar, so what happens when something breaks comes first. [docs/SAFETY.md](docs/SAFETY.md) has the design, every check and what is still unchecked.
-
-| Part | What it does | Status |
-| :--- | :--- | :--- |
-| `lares-guard.exe` | Gives the Windows taskbar back, with auto-hide as it was, when the bar crashes, hangs or is killed, and when the guard itself is killed; stops after two crashes in five minutes and asks | confirmed with a stand-in bar, and on the real taskbar of Windows Server; not yet checked on a real Windows 11 taskbar, sign-out, Explorer restart or change of screens |
-| Safe mode | `--safe`, or Shift held while signing in, starts Lares with every shell part off and leaves the Windows desktop alone for the rest of the session | confirmed with a stand-in bar and in a dry run; Shift at a real sign-in is not yet checked |
-| Change journal | Writes down every Windows setting the shell changes, and flushes it to disk, before changing it; **Undo all** in Settings and `lares undo` put them back, also after a crash halfway | confirmed with tests, a program killed halfway included, and for the helper's start-up entry; a real loss of power is not checked, and the two changes that need administrator rights (Sunshine's permission, the Wi-Fi driver) are not in it yet ([docs/SAFETY.md](docs/SAFETY.md)) |
-| Crash reports | Written on the PC only, private details removed before the file is written, never sent; Settings can show and copy the newest | confirmed with a crash of the stand-in bar, and its report passes the privacy gate; a crash of Lares' own programs is not yet checked |
-
-## The Windows shell
-
-Lares for Windows is getting its own top bar, dock, launcher, Files and viewers, as an opt-in module: every part has a switch in Settings that is off by default, and Windows looks exactly as it did until one is turned on. [docs/SHELL.md](docs/SHELL.md) has the plan, the budget and every reading.
-
-| Part | Status |
-| :--- | :--- |
-| One drawing engine for every shell part: GDI+ with Lares' own ClearType blending, chosen over Direct2D's software target by measurement | confirmed ([docs/SHELL.md](docs/SHELL.md)) |
-| The drawing layer, and the shell's settings in Lares' own configuration with every part off; Tailscale, Sunshine, a terminal and the browser found the way Windows finds them | confirmed by tests; nothing on screen yet |
-| Top bar and dock (`lares-shell.exe`, under `lares-guard.exe`): switches in Settings, off by default; the Windows taskbar is hidden only while the dock is on | confirmed with tests on a stand-in taskbar and, ten times in a row, on the real taskbar of GitHub's Windows runner; not yet used by a person on a real Windows 11 desktop |
-| The top bar's popups: calendar, keyboard, Bluetooth, network and Tailscale, media, notifications, power | confirmed drawn in a test copy, light and dark; not yet used on a real desktop |
-| The bar's clock in 24-hour time by default, with a right-click menu for 12-hour time, seconds, the day, the date style and a format of your own | confirmed with formatter tests and drawn in a test copy; the menu not opened on a real desktop |
-| Launcher (Alt+Space) and clipboard history (Alt+V), each with its own switch, off by default | confirmed in tests and drawn in a test copy; not yet used on a real desktop |
-| Process list, and a screenshot tool (Alt+Shift+S, W, F) with its own switch | confirmed in tests and drawn in a test copy; no real capture taken in a check |
-| An image viewer and a text and Markdown editor (`lares-view.exe`), with a Viewers switch | confirmed drawn with made-up files and, in the Checks workflow, opened, measured and ended with its last window |
-| Files (`lares-files.exe`) with tabs, Quick Look and drag and drop, with a Files switch | confirmed drawn with a made-up folder and, in the Checks workflow, opened, measured and ended with its last window |
-| AirDrop in the top bar, with its own switch, on the same sharing code, adapter and contacts as Share | confirmed drawn from made-up state and switched in tests; not yet used with a real device through the bar |
-| Device indicators in the bar (controller, headphones, keyboard, mouse, Remote mode), each opening its page in Lares, with their own switch | confirmed drawn from made-up state and switched in tests; not yet seen reacting to real devices |
-| Lares offered for Markdown and pictures in Open with, ending at Windows' Default apps page where you choose; never set as a default by itself | confirmed in tests and, on GitHub's runner, for real |
-
-## Build and install
+### Build and install on Linux
 
 It needs a C compiler, `make`, GTK 4.22 or newer with its development files, and GNOME. `make install` puts everything in `~/.local` and needs no administrator rights; it also installs the Monocraft font (SIL Open Font License) if it isn't there yet.
 
@@ -74,23 +161,13 @@ make && make install
 
 This puts stripped `lares` and `lares-pad` in `~/.local/bin`, Lares in the app grid, the helper's unit in `~/.local/share/systemd/user`, and the addon in GNOME Shell's extensions folder, switched off.
 
-## From a terminal
-
-```bash
-lares home      # or: lares remote
-lares status    # what is set right now
-lares restore   # apply the saved mode again
-```
-
 Tailscale asks for your password once before Lares can switch it. The Remote section's Allow button does that, or run `pkexec tailscale set --operator=$USER`.
 
-## Trying it without changing anything
-
-`LARES_DRY_RUN=1 lares` pretends every change (screen, services, Bluetooth) and keeps its own settings file. `LARES_DRY_STREAM=1` adds a pretend Moonlight stream, Share pretends its Wi-Fi card, link and a nearby iPhone (`LARES_DRY_FILES=a.jpg:b.jpg` picks files to send without the file dialog, and `LARES_DRY_QUIET=1` leaves no Apple device nearby), `LARES_COLOR_SCHEME=dark` forces dark, `LARES_SECTION=hardware` opens on a section, and `LARES_CSS=data/style.css` loads the stylesheet from disk so it can be edited without rebuilding.
+In a dry run (`LARES_DRY_RUN=1 lares`), Share pretends its Wi-Fi card, link and a nearby iPhone (`LARES_DRY_FILES=a.jpg:b.jpg` picks files to send without the file dialog, and `LARES_DRY_QUIET=1` leaves no Apple device nearby), and `LARES_CSS=data/style.css` loads the stylesheet from disk so it can be edited without rebuilding.
 
 ## Contributing
 
-Work is tracked with issues, milestones and pull requests; see [CONTRIBUTING.md](CONTRIBUTING.md). `make check` runs what every pull request must pass.
+Work is tracked with issues, milestones and pull requests; see [CONTRIBUTING.md](CONTRIBUTING.md). On every pull request, the [Checks workflow](.github/workflows/checks.yml) runs `make check` on Linux and the build and tests above on Windows.
 
 ## License
 
