@@ -11,7 +11,8 @@
  *                                 which only the Checks workflow sets
  *   lares-guard-test --measure N  the guard's memory and processor time
  *                                 over N idle seconds
- *   lares-guard-test --only NAME  one group: display, sign-out, stale, safe
+ *   lares-guard-test --only NAME  one group: display, sign-out, stale, waiting,
+ *                                 safe
  *
  * The stand-in taskbar is one or two windows of this program, placed off
  * screen, and its auto-hide is a property of one more window. The guard is
@@ -36,6 +37,7 @@
 #define SHELL_HANG (WM_APP + 3)
 #define SHELL_LEAVE (WM_APP + 4)
 #define BARS_RESET (WM_APP + 10)
+#define BARS_BUSY (WM_APP + 11)
 #define AUTOHIDE_PROP L"LaresTestAutoHide"
 #define CLICK_BUTTON (WM_USER + 102) /* TDM_CLICK_BUTTON */
 #define LIMIT_MS 2000
@@ -46,7 +48,7 @@ static HWND g_setting;
 static wchar_t g_guard[MAX_PATH], g_shell[MAX_PATH];
 static int g_real, g_failures, g_checks;
 static DWORD g_bar_thread;
-static HANDLE g_bar_done;
+static HANDLE g_bar_done, g_bar_carry_on;
 static const char *g_case = "";
 
 #include "crash.h"
@@ -98,6 +100,11 @@ static DWORD WINAPI bar_thread(void *unused)
     PeekMessageW(&m, NULL, 0, 0, PM_NOREMOVE);
     SetEvent(g_bar_done);
     while (GetMessageW(&m, NULL, 0, 0) > 0) {
+        if (!m.hwnd && m.message == BARS_BUSY) {
+            SetEvent(g_bar_done);
+            WaitForSingleObject(g_bar_carry_on, 10000);
+            continue;
+        }
         if (m.hwnd || m.message != BARS_RESET) {
             DispatchMessageW(&m);
             continue;
@@ -124,6 +131,21 @@ static void bars_reset(int count, int autohide)
     PostThreadMessageW(g_bar_thread, BARS_RESET, (WPARAM)count, 0);
     WaitForSingleObject(g_bar_done, 5000);
     set_bars_autohide(autohide);
+}
+
+/* Explorer busy with something else: the stand-in's thread takes nothing
+ * from its queue until bars_carry_on(). */
+static void bars_busy(void)
+{
+    ResetEvent(g_bar_done);
+    ResetEvent(g_bar_carry_on);
+    PostThreadMessageW(g_bar_thread, BARS_BUSY, 0, 0);
+    WaitForSingleObject(g_bar_done, 5000);
+}
+
+static void bars_carry_on(void)
+{
+    SetEvent(g_bar_carry_on);
 }
 
 static int bars_total(void)
@@ -855,6 +877,42 @@ static void case_stale_state(void)
     check_within(taskbar_back, LIMIT_MS, "it gives the taskbar back first");
 }
 
+/* Issue #175: hiding is only asked of Explorer, which does it when it gets
+ * there. A taskbar that Explorer had just shown again, and that the shell
+ * asked it to hide again, still looks visible while the guard gives it back;
+ * the hiding that waits in Explorer's queue must not have the last word. */
+static DWORD WINAPI carry_on_later(void *unused)
+{
+    (void)unused;
+    Sleep(500);
+    bars_carry_on();
+    return 0;
+}
+
+static void case_hide_still_waiting(void)
+{
+    begin("given back while a hiding still waits for a busy Explorer", 1, 0);
+    leave_behind(1, 1);
+    HWND bar = FindWindowExW(NULL, NULL, g_class, NULL);
+    ShowWindow(bar, SW_SHOWNA);
+    bars_busy();
+    ShowWindowAsync(bar, SW_HIDE);
+    check(bars_visible() == 1, "the taskbar still looks visible: the hiding waits");
+    HANDLE later = CreateThread(NULL, 0, carry_on_later, NULL, 0, NULL);
+    check(run_guard_command(L"restore") == 0, "lares-guard restore runs");
+    if (later) {
+        WaitForSingleObject(later, 5000);
+        CloseHandle(later);
+    } else {
+        bars_carry_on();
+    }
+    /* Everything asked of the stand-in so far is done once it answers this. */
+    SendMessageW(bar, WM_NULL, 0, 0);
+    Sleep(200);
+    check_within(taskbar_back, LIMIT_MS, "taskbar back, and it stays");
+    check(read_state().hidden == 0 && !journal_exists(), "nothing is owed any more");
+}
+
 /* Safe mode: nothing of the shell starts and the taskbar is never touched. */
 static void case_safe_mode(void)
 {
@@ -952,7 +1010,7 @@ int wmain(int argc, wchar_t **argv)
 {
     wchar_t temp[MAX_PATH], *slash;
     int seconds = 0;
-    const wchar_t *only = NULL; /* --only sign-out | stale | safe: one group of cases, while working on it */
+    const wchar_t *only = NULL; /* --only sign-out | stale | waiting | safe: one group of cases, while working on it */
     for (int i = 1; i < argc; ++i) {
         if (!wcscmp(argv[i], L"--real")) g_real = 1;
         else if (!wcscmp(argv[i], L"--only") && i + 1 < argc) only = argv[++i];
@@ -1000,6 +1058,7 @@ int wmain(int argc, wchar_t **argv)
         swprintf(g_setting_class, ARRAYSIZE(g_setting_class), L"%lsAutoHide", g_class);
         SetEnvironmentVariableW(L"LARES_GUARD_TASKBAR_CLASS", g_class);
         g_bar_done = CreateEventW(NULL, TRUE, FALSE, NULL);
+        g_bar_carry_on = CreateEventW(NULL, TRUE, TRUE, NULL);
         CloseHandle(CreateThread(NULL, 0, bar_thread, NULL, 0, &g_bar_thread));
         WaitForSingleObject(g_bar_done, 5000);
 
@@ -1012,6 +1071,8 @@ int wmain(int argc, wchar_t **argv)
             case_display_change();
         } else if (only && !wcscmp(only, L"stale")) {
             case_stale_state();
+        } else if (only && !wcscmp(only, L"waiting")) {
+            case_hide_still_waiting();
         } else if (only && !wcscmp(only, L"safe")) {
             case_safe_mode();
         } else {
@@ -1031,6 +1092,7 @@ int wmain(int argc, wchar_t **argv)
             case_display_change();
             case_sign_out();
             case_stale_state();
+            case_hide_still_waiting();
             case_safe_mode();
         }
     }

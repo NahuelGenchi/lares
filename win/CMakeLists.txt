@@ -313,7 +313,7 @@ target_link_libraries(lares-shell PRIVATE
 
 # The shell's switches turned on and off from the outside, through the code
 # Lares' Settings use, against a stand-in taskbar unless --real (issue #145).
-add_executable(lares-shell-test tests/shell_test.cpp)
+add_executable(lares-shell-test tests/shell_test.cpp guard/state.c)
 target_link_libraries(lares-shell-test PRIVATE lares_win_core lares_journal psapi)
 add_dependencies(lares-shell-test lares-shell lares-guard)
 # lares-view.exe (issue #151): the image viewer and the text and Markdown

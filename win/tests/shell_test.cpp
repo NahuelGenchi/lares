@@ -27,6 +27,9 @@
 extern "C" {
 #include "journal.h"
 #include "journal_win.h"
+#include "state.h"
+#include "taskbar.h"
+#include "taskbar_journal.h"
 }
 
 #include <windows.h>
@@ -36,7 +39,9 @@ extern "C" {
 #include <cstdio>
 #include <cstdlib>
 #include <cwchar>
+#include <mutex>
 #include <string>
+#include <vector>
 
 using namespace lares;
 
@@ -90,6 +95,83 @@ static int taskbar_visible()
     }
     HWND t = FindWindowW(g_class, nullptr);
     return t && IsWindowVisible(t);
+}
+
+// What happened to the taskbar and when, kept for a failed check: each time
+// one of its windows was shown or hidden (Windows' own events, with the time
+// they carry), and what the test did in between. Emptied at each cycle.
+struct Seen {
+    DWORD at;
+    std::string what;
+};
+static std::mutex g_seen_lock;
+static std::vector<Seen> g_seen;
+
+static void saw(DWORD at, const std::string& what)
+{
+    std::lock_guard<std::mutex> hold(g_seen_lock);
+    if (g_seen.size() < 200) g_seen.push_back({ at, what });
+}
+
+static void forget_seen()
+{
+    std::lock_guard<std::mutex> hold(g_seen_lock);
+    g_seen.clear();
+}
+
+static void CALLBACK on_taskbar_event(HWINEVENTHOOK, DWORD event, HWND window, LONG object, LONG, DWORD, DWORD at)
+{
+    if (object != OBJID_WINDOW || !window || !lares_taskbar_is(window)) return;
+    saw(at, event == EVENT_OBJECT_SHOW ? "the taskbar was shown" : "the taskbar was hidden");
+}
+
+static DWORD WINAPI taskbar_watch_thread(void* ready)
+{
+    MSG m;
+    SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_HIDE, nullptr, on_taskbar_event, lares_taskbar_process(), 0,
+                    WINEVENT_OUTOFCONTEXT);
+    SetEvent(static_cast<HANDLE>(ready));
+    while (GetMessageW(&m, nullptr, 0, 0) > 0) DispatchMessageW(&m);
+    return 0;
+}
+
+static void watch_taskbar()
+{
+    HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    HANDLE thread = CreateThread(nullptr, 0, taskbar_watch_thread, ready, 0, nullptr);
+    if (thread) WaitForSingleObject(ready, 5000);
+    if (thread) CloseHandle(thread);
+    // `ready` stays open: the thread may still be about to set it.
+}
+
+static int count_processes(const wchar_t* name);
+
+// Why the taskbar is as it is: what the guard's state file and the change
+// journal say, which programs run, and what led here.
+static void taskbar_says()
+{
+    lares_guard_state s;
+    lares_journal journal;
+    lares_guard_state_load(g_dir, &s);
+    const char* hidden = s.hidden == LARES_TASKBAR_HIDDEN        ? "hidden"
+                         : s.hidden == LARES_TASKBAR_GIVING_BACK ? "being given back"
+                                                                 : "not hidden";
+    std::printf("    now: %d of %d taskbars visible, auto-hide %d\n", lares_taskbar_visible_count(),
+                lares_taskbar_count(), lares_taskbar_get_autohide());
+    std::printf("    the guard's state file: taskbar %s, %s; the change journal: auto-hide %s\n", hidden,
+                s.running ? "a guard is meant to run" : "no guard is meant to run",
+                lares_shell_journal(&journal) && lares_shell_autohide_owed(&journal) ? "owed" : "not owed");
+    std::printf("    running: %d lares-guard.exe (guard, twin, copies), %d lares-shell.exe\n",
+                count_processes(L"lares-guard.exe"), count_processes(L"lares-shell.exe"));
+    std::lock_guard<std::mutex> hold(g_seen_lock);
+    for (const Seen& seen : g_seen)
+        std::printf("    at %ld ms: %s\n", static_cast<long>(seen.at - g_seen.front().at), seen.what.c_str());
+}
+
+static void check_taskbar(bool ok, const char* what)
+{
+    check(ok, what);
+    if (!ok) taskbar_says();
 }
 
 // ---- the start-up entry -----------------------------------------------------
@@ -163,7 +245,10 @@ static bool set_parts(bool bar, bool dock, bool launcher = false, bool clipboard
         return false;
     }
     std::string said;
+    saw(GetTickCount(),
+        std::string("the test asks for bar ") + (bar ? "on" : "off") + ", dock " + (dock ? "on" : "off"));
     bool ok = shell_service_sync(g_prefs, false, &said);
+    saw(GetTickCount(), "the switch returned");
     if (!ok) std::printf("  sync said: %s\n", said.c_str());
     return ok;
 }
@@ -187,7 +272,7 @@ static void cycle_tools(int i)
     check(set_parts(false, false, true, false), "launcher on");
     check(wait_for([] { return shell_window() != nullptr; }, 10000), "launcher on: the shell runs");
     Sleep(1000);
-    check(taskbar_visible() != 0, "launcher on: the taskbar stays");
+    check_taskbar(taskbar_visible() != 0, "launcher on: the taskbar stays");
     if (g_real) check(shortcut_taken(MOD_ALT, VK_SPACE), "launcher on: Alt+Space is the launcher's");
     if (g_real) check(!shortcut_taken(MOD_ALT, 'V'), "launcher on: Alt+V stays free");
 
@@ -227,7 +312,7 @@ static void fresh_account()
     check(!shell_window(), "no shell runs");
     check(count_processes(L"lares-guard.exe") == 0, "no guard runs");
     check(run_value().empty(), "no start-up entry");
-    check(taskbar_visible(), "the taskbar is as it was");
+    check_taskbar(taskbar_visible(), "the taskbar is as it was");
     wchar_t journal[MAX_PATH];
     GetEnvironmentVariableW(L"LARES_JOURNAL", journal, MAX_PATH);
     check(GetFileAttributesW(journal) == INVALID_FILE_ATTRIBUTES, "the change journal holds nothing");
@@ -239,16 +324,17 @@ static void cycle(int i)
 {
     std::wstring expected = shell_autostart_command(sibling(L"lares-guard.exe"), sibling(L"lares-shell.exe"));
     std::printf("cycle %d\n", i);
+    forget_seen();
 
     // The dock alone: it takes the taskbar's place.
     check(set_parts(false, true), "dock on");
     check(wait_for([] { return shell_window() != nullptr; }, 10000), "dock on: the shell runs");
-    check(wait_for([] { return !taskbar_visible(); }, 10000), "dock on: the taskbar is hidden");
+    check_taskbar(wait_for([] { return !taskbar_visible(); }, 10000), "dock on: the taskbar is hidden");
     check(run_value() == expected, "dock on: the start-up entry is there");
 
     check(set_parts(false, false), "dock off");
     check(wait_for([] { return shell_window() == nullptr; }, 10000), "dock off: the shell is gone");
-    check(wait_for([] { return taskbar_visible() != 0; }, 10000), "dock off: the taskbar is back");
+    check_taskbar(wait_for([] { return taskbar_visible() != 0; }, 10000), "dock off: the taskbar is back");
     check(run_value().empty(), "dock off: the start-up entry is gone");
     check(wait_for([] { return count_processes(L"lares-guard.exe") == 0; }, 10000), "dock off: no guard is left");
 
@@ -256,7 +342,7 @@ static void cycle(int i)
     check(set_parts(true, false), "bar on");
     check(wait_for([] { return shell_window() != nullptr; }, 10000), "bar on: the shell runs");
     Sleep(1500);
-    check(taskbar_visible() != 0, "bar on: the taskbar stays");
+    check_taskbar(taskbar_visible() != 0, "bar on: the taskbar stays");
     check(run_value() == expected, "bar on: the start-up entry is there");
 
     // AirDrop in the bar (issue #155): a button only; nothing of sharing
@@ -287,12 +373,12 @@ static void cycle(int i)
     // The dock joins the running bar: no new shell.
     DWORD pid = shell_pid();
     check(set_parts(true, true), "dock on beside the bar");
-    check(wait_for([] { return !taskbar_visible(); }, 10000), "dock on beside the bar: the taskbar is hidden");
+    check_taskbar(wait_for([] { return !taskbar_visible(); }, 10000), "dock on beside the bar: the taskbar is hidden");
     check(shell_pid() == pid, "dock on beside the bar: the same shell");
 
     // The dock leaves the bar: a new shell for the bar, the taskbar back.
     check(set_parts(true, false), "dock off, bar on");
-    check(wait_for([] { return taskbar_visible() != 0; }, 10000), "dock off, bar on: the taskbar is back");
+    check_taskbar(wait_for([] { return taskbar_visible() != 0; }, 10000), "dock off, bar on: the taskbar is back");
     check(wait_for([pid] { return shell_window() != nullptr && shell_pid() != pid; }, 10000),
           "dock off, bar on: a new shell for the bar");
     check(run_value() == expected, "dock off, bar on: the start-up entry stays");
@@ -301,7 +387,7 @@ static void cycle(int i)
     check(wait_for([] { return shell_window() == nullptr; }, 10000), "bar off: the shell is gone");
     check(wait_for([] { return count_processes(L"lares-shell.exe") == 0; }, 10000), "bar off: no shell process");
     check(wait_for([] { return count_processes(L"lares-guard.exe") == 0; }, 10000), "bar off: no guard is left");
-    check(taskbar_visible() != 0, "bar off: the taskbar is as it was");
+    check_taskbar(taskbar_visible() != 0, "bar off: the taskbar is as it was");
     check(run_value().empty(), "bar off: the start-up entry is gone");
 }
 
@@ -358,7 +444,7 @@ static void measure(int seconds)
     }
     check(set_parts(false, false), "bar and dock off");
     check(wait_for([] { return shell_window() == nullptr; }, 10000), "the shell is gone");
-    check(wait_for([] { return taskbar_visible() != 0; }, 10000), "the taskbar is back");
+    check_taskbar(wait_for([] { return taskbar_visible() != 0; }, 10000), "the taskbar is back");
 }
 
 static void cleanup()
@@ -549,11 +635,13 @@ int wmain(int argc, wchar_t** argv)
         swprintf(g_class, 64, L"LaresShellTestTaskbar%lu", GetCurrentProcessId());
         swprintf(g_setting_class, 80, L"%lsAutoHide", g_class);
         SetEnvironmentVariableW(L"LARES_GUARD_TASKBAR_CLASS", g_class);
+        lares_taskbar_use_test_class(g_class);
         g_bar_done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         CreateThread(nullptr, 0, bar_thread, nullptr, 0, &g_bar_thread);
         WaitForSingleObject(g_bar_done, 5000);
     }
 
+    watch_taskbar();
     fresh_account();
     for (int i = 1; i <= cycles; ++i) {
         cycle(i);
